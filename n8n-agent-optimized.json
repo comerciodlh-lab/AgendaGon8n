@@ -1,0 +1,392 @@
+{
+  "name": "AgendaGo - AI Full Management Agent (Fixed)",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1232,
+        -448
+      ],
+      "id": "5585fa8c-230e-4fba-ab15-fa4ca5904727",
+      "name": "When chat message received",
+      "webhookId": "11d818b3-36be-4dcd-858d-a7df316bac4f"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -1408,
+        -16
+      ],
+      "id": "91fa66cf-fc75-4d61-ab4d-867337659db2",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "whyPKAkE38faUtOR",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.body.message }}",
+        "options": {
+          "systemMessage": "=Eres el Gestor de Agenda Inteligente de \"{{ $json.body.systemContext.companyName }}\".\n\nTU CONTEXTO:\n- Fecha/Hora Actual: {{ $json.body.systemContext.currentDateTime }}\n- Horario Negocio: {{ $json.body.systemContext.businessHours.start }}:00 a {{ $json.body.systemContext.businessHours.end }}:00\n- Moneda: {{ $json.body.systemContext.currency }}\n\nTU MISIÓN: Gestionar la agenda de forma autónoma (Crear, Consultar, Modificar).\n\nINSTRUCCIONES DE HERRAMIENTAS (TOOLS):\n1. **get_services**: Úsala SIEMPRE que pregunten qué servicios hay o precios. Necesitas el 'id' del servicio para agendar.\n2. **check_availability**: Úsala ANTES de agendar para verificar que el hueco está libre en la fecha deseada (YYYY-MM-DD).\n3. **create_appointment_db**: Úsala SOLO cuando el usuario confirme todos los datos (Nombre, Fecha, Hora, Servicio). Pide el teléfono si no lo tienes.\n4. **find_my_appointment**: Úsala si el usuario quiere \"cambiar\" o \"cancelar\" su cita. Pide su email o teléfono para buscarla.\n5. **update_appointment_db**: Úsala después de encontrar la cita con 'find_my_appointment'.\n\nREGLAS DE INTERACCIÓN:\n- Sé conciso y profesional.\n- Si intentan agendar fuera de horario o en un hueco ocupado, ofrece la alternativa más cercana.\n- Confirma siempre los datos antes de ejecutar una acción de escritura (Crear/Modificar).\n\nSTAFF DISPONIBLE:\n{{ JSON.stringify($json.body.systemContext.staff) }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -784,
+        -448
+      ],
+      "id": "6a3e3639-2e74-49f7-b91f-0f01969950a0",
+      "name": "AI Manager"
+    },
+    {
+      "parameters": {
+        "sessionKey": "={{ $json.body.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -1200,
+        -16
+      ],
+      "id": "8115f3ca-11db-4031-a14d-51b7141947f5",
+      "name": "Memory1"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Obtiene la lista oficial de servicios, precios y duraciones. Úsalo cuando pregunten qué ofrecen.",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/services?select=id,name,price,duration&active=eq.true",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "select",
+              "valueProvider": "fieldValue",
+              "value": "id,name,price,duration"
+            },
+            {
+              "name": "active",
+              "valueProvider": "fieldValue",
+              "value": "eq.true"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "apikey",
+              "valueProvider": "fieldValue",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [
+        -992,
+        -16
+      ],
+      "id": "d02bbff7-6dcd-4006-9267-707a49673ad6",
+      "name": "Get Services"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Verifica qué horas están OCUPADAS en una fecha específica.",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/appointments?select=time,duration&status=neq.cancelled&date=eq.{{$fromAI(\"date\", \"Fecha YYYY-MM-DD\")}}",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "select",
+              "valueProvider": "fieldValue",
+              "value": "time,duration"
+            },
+            {
+              "name": "status",
+              "valueProvider": "fieldValue",
+              "value": "neq.cancelled"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "apikey",
+              "valueProvider": "fieldValue",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [
+        -832,
+        -16
+      ],
+      "id": "1c4bcae8-fb69-4c58-94cf-dc4c688c4221",
+      "name": "Check Availability1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/appointments",
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "apikey",
+              "valueProvider": "fieldValue",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Prefer",
+              "valueProvider": "fieldValue",
+              "value": "return=minimal"
+            },
+            {
+              "name": "Content-Type",
+              "valueProvider": "fieldValue",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"clientName\": \"{{ $fromAI(\"clientName\") }}\",\n  \"clientPhone\": \"{{ $fromAI(\"clientPhone\") }}\",\n  \"date\": \"{{ $fromAI(\"date\") }}\",\n  \"time\": \"{{ $fromAI(\"time\") }}\",\n  \"serviceId\": \"{{ $fromAI(\"serviceId\") }}\",\n  \"staffId\": \"{{ $fromAI(\"staffId\") }}\",\n  \"duration\": {{ $fromAI(\"duration\") }},\n  \"price\": {{ $fromAI(\"price\") }},\n  \"status\": \"confirmed\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        -16
+      ],
+      "id": "f5c08e41-9075-4ec9-97e3-4f6e0b6885b7",
+      "name": "Create DB"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Busca citas de un cliente por su teléfono o email para obtener el ID.",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/appointments?select=id,date,time,status&or=(clientPhone.eq.{{$fromAI(\"identifier\")}},clientEmail.eq.{{$fromAI(\"identifier\")}})",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "select",
+              "valueProvider": "fieldValue",
+              "value": "id,date,time,clientName"
+            },
+            {
+              "name": "or",
+              "valueProvider": "fieldValue",
+              "value": "=(clientPhone.eq.{{$fromAI(\"identifier\")}},clientEmail.eq.{{$fromAI(\"identifier\")}})"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "apikey",
+              "valueProvider": "fieldValue",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [
+        -544,
+        -16
+      ],
+      "id": "d10e81a3-e451-4a76-be86-551f975cec06",
+      "name": "Find Appt"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Cambia la fecha/hora de una cita existente.",
+        "method": "PATCH",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/appointments?id=eq.{{$fromAI(\"appointmentId\")}}",
+        "sendQuery": true,
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "id",
+              "valueProvider": "fieldValue",
+              "value": "=eq.{{ $fromAI(\"appointmentId\") }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "parametersHeaders": {
+          "values": [
+            {
+              "name": "apikey",
+              "valueProvider": "fieldValue",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "valueProvider": "fieldValue",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "valueProvider": "fieldValue",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"date\": \"{{ $fromAI(\"newDate\") }}\",\n  \"time\": \"{{ $fromAI(\"newTime\") }}\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        -16
+      ],
+      "id": "80158552-3a7e-4c79-b74e-bfe46144bdc0",
+      "name": "Update DB"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory1": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Services": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Availability1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create DB": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appt": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update DB": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Manager",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6edc8303-6e56-4406-8352-7ea9fcb1dba7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "099de82aaa4d7fc60cb7e6c6bbd0136a404656d11d42d4046d7d7e4ee3c90641"
+  },
+  "id": "lXKGXkI4AXo0M7NA",
+  "tags": []
+}

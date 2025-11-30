@@ -1,0 +1,244 @@
+{
+  "name": "AgendaGo AI Agent with Tools",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat-agent",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "id": "webhook-node",
+      "name": "Chat Webhook"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=Eres el recepcionista virtual de \"{{ $json.body.systemContext.companyName }}\".\n\nTU OBJETIVO: Gestionar la agenda.\n\nHERRAMIENTAS DISPONIBLES:\nTienes acceso directo a la base de datos a través de tus herramientas:\n1. \"get_services\": Úsala SIEMPRE que te pregunten precios o tipos de servicios.\n2. \"check_availability\": Úsala para ver si hay huecos libres en una fecha específica.\n3. \"create_appointment\": Úsala SOLO cuando el cliente confirme explícitamente que quiere agendar.\n\nREGLAS:\n- Antes de agendar, verifica disponibilidad con 'check_availability'.\n- Si la hora está ocupada, ofrece la más cercana.\n- Sé amable y conciso."
+        },
+        "text": "={{ $json.body.message }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [320, 0],
+      "id": "ai-agent-node",
+      "name": "AgendaGo Receptionist"
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [340, 280],
+      "id": "openai-model-node",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10,
+        "sessionKey": "={{ $json.body.sessionId }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [480, 280],
+      "id": "memory-node",
+      "name": "Window Buffer Memory"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "YOUR_SUPABASE_URL/rest/v1/services?select=name,price,duration,active",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            }
+          ]
+        },
+        "name": "get_services",
+        "description": "Obtiene la lista de servicios, precios y duraciones disponibles."
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [160, 480],
+      "id": "tool-get-services",
+      "name": "Tool: Consultar Servicios"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/appointments?select=date,time,duration,status&date=eq.{{$fromAI(\"date\")}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            }
+          ]
+        },
+        "name": "check_availability",
+        "description": "Verifica las citas existentes en una fecha dada (YYYY-MM-DD) para saber qué horarios están ocupados."
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [320, 480],
+      "id": "tool-check-availability",
+      "name": "Tool: Consultar Citas"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_SUPABASE_URL/rest/v1/appointments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "clientName",
+              "value": "={{$fromAI(\"clientName\")}}"
+            },
+            {
+              "name": "date",
+              "value": "={{$fromAI(\"date\")}}"
+            },
+            {
+              "name": "time",
+              "value": "={{$fromAI(\"time\")}}"
+            },
+            {
+              "name": "serviceId",
+              "value": "={{$fromAI(\"serviceId\")}}"
+            },
+            {
+              "name": "staffId",
+              "value": "={{$fromAI(\"staffId\")}}"
+            },
+            {
+              "name": "status",
+              "value": "confirmed"
+            }
+          ]
+        },
+        "name": "create_appointment",
+        "description": "Crea una nueva cita en la base de datos. Requiere nombre del cliente, fecha, hora, ID del servicio y ID del staff."
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [480, 480],
+      "id": "tool-create-appointment",
+      "name": "Tool: Crear Cita"
+    }
+  ],
+  "connections": {
+    "Chat Webhook": {
+      "main": [
+        [
+          {
+            "node": "AgendaGo Receptionist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AgendaGo Receptionist",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AgendaGo Receptionist",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool: Consultar Servicios": {
+      "ai_tool": [
+        [
+          {
+            "node": "AgendaGo Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool: Consultar Citas": {
+      "ai_tool": [
+        [
+          {
+            "node": "AgendaGo Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool: Crear Cita": {
+      "ai_tool": [
+        [
+          {
+            "node": "AgendaGo Receptionist",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "name": "AgendaGo - Daily Reminders (Netlify Backend)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "id": "schedule-trigger",
+      "name": "Every Day at 8am"
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "tomorrow",
+              "value": "={{ $today.plus(1, 'days').format('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "id": "calculate-date",
+      "name": "Calculate Tomorrow"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=YOUR_SUPABASE_URL/rest/v1/appointments?status=eq.confirmed&date=eq.{{ $json.tomorrow }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "YOUR_SUPABASE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_SUPABASE_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [440, 0],
+      "id": "fetch-appointments",
+      "name": "Get Tomorrow's Appts"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "id": "split-batches",
+      "name": "Loop Items"
+    },
+    {
+      "parameters": {
+        "fromEmail": "admin@agendago.com",
+        "toEmail": "={{ $json.clientEmail }}",
+        "subject": "Recordatorio de tu cita mañana",
+        "text": "=Hola {{ $json.clientName }},\n\nTe recordamos que tienes una cita mañana {{ $json.date }} a las {{ $json.time }}.\n\n¡Te esperamos!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [880, -100],
+      "id": "send-email",
+      "name": "Send Email Reminder"
+    }
+  ],
+  "connections": {
+    "Every Day at 8am": {
+      "main": [
+        [
+          {
+            "node": "Calculate Tomorrow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Tomorrow": {
+      "main": [
+        [
+          {
+            "node": "Get Tomorrow's Appts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Tomorrow's Appts": {
+      "main": [
+        [
+          {
+            "node": "Loop Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Items": {
+      "main": [
+        [
+          {
+            "node": "Send Email Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email Reminder": {
+      "main": [
+        [
+          {
+            "node": "Loop Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
